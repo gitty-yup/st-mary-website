@@ -21,6 +21,20 @@ interface Props {
   sameDayUrl: string;
 }
 
+/** "Added to the mailing list (row 1454) · Subscribed in Mailchimp", or '' when there's nothing to say. */
+function mailingLine(r: RequiemRequest): string {
+  if (r.mailingList === 'off') return 'Mailing list: not updated from a test site';
+  const list =
+    {
+      added: `Added to the mailing list${r.mailingListRow ? ` (row ${r.mailingListRow})` : ''}`,
+      exists: `Already on the mailing list${r.mailingListRow ? ` (row ${r.mailingListRow})` : ''}`,
+      failed: 'Mailing list: will try again tomorrow',
+      '': 'Mailing list: not added yet',
+    }[r.mailingList] ?? '';
+  const chimp = { added: 'Subscribed in Mailchimp', exists: 'Already in Mailchimp', failed: 'Mailchimp: will try again tomorrow' }[r.mailchimp] ?? '';
+  return [list, chimp].filter(Boolean).join(' · ');
+}
+
 const time = (iso: string) =>
   new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' }).toLowerCase();
 
@@ -255,6 +269,11 @@ function SundayGroup({
                 {r.newsletter && ' · wants the newsletter'}
                 {r.offering && ` · offering: ${offeringLabel(r.offering).toLowerCase()}`}
               </p>
+              {mailingLine(r) && (
+                <p className={`sm:col-span-2 text-xs ${/try again/.test(mailingLine(r)) ? 'text-amber-800' : 'text-gray-500'}`} data-testid='mailing'>
+                  {mailingLine(r)}
+                </p>
+              )}
               {r.others && (
                 <p className='sm:col-span-2'>
                   <span className='text-gray-500'>Others requesting:</span> {r.others}

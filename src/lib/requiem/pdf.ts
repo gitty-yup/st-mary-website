@@ -153,7 +153,8 @@ export async function renderBlankRequiemForm(): Promise<Uint8Array> {
   box('At church on Sunday', x, y);
 
   section('Your contact information', 'So we can reach you about the service.');
-  field('Your name:', L, R, y);
+  field('First name:', L, L + 245, y);
+  field('Last name:', L + 260, R, y);
   y -= 23;
   field('Phone:', L, L + 230, y);
   field('Email:', L + 245, R, y);

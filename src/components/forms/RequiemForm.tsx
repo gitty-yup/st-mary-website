@@ -21,7 +21,7 @@ import {
 const inputClass =
   'w-full border border-gray-300 rounded-xl px-4 py-3 text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-secondary focus:border-transparent';
 
-type Contact = { name: string; address: string; city: string; state: string; zip: string; phone: string; email: string };
+type Contact = { firstName: string; lastName: string; address: string; city: string; state: string; zip: string; phone: string; email: string };
 
 /** Field ids are `f-` plus the error key with dots as dashes (names.0.name → f-names-0-name). */
 const fieldId = (key: string) => `f-${key.replace(/\./g, '-')}`;
@@ -41,7 +41,7 @@ function chipLabel(d: string, today: string): string {
  */
 export default function RequiemForm({ mode = 'public' }: { mode?: 'public' | 'office' }) {
   const office = mode === 'office';
-  const blankContact: Contact = { name: '', address: '', city: '', state: 'CA', zip: '', phone: '', email: '' };
+  const blankContact: Contact = { firstName: '', lastName: '', address: '', city: '', state: 'CA', zip: '', phone: '', email: '' };
   const [serviceDate, setServiceDate] = useState('');
   const [names, setNames] = useState<RemembranceInput[]>([emptyRemembrance()]);
   const [contact, setContact] = useState<Contact>(blankContact);
@@ -506,7 +506,8 @@ export default function RequiemForm({ mode = 'public' }: { mode?: 'public' | 'of
             : 'We use this to contact you about the service and to keep the parish mailing list up to date.'}
         </p>
         <div className='grid gap-4 sm:grid-cols-6 mt-4'>
-          <ContactField k='name' label={office ? 'Name of the person requesting' : 'Your name'} width='sm:col-span-6' autoComplete='name' contact={contact} err={err} set={setField} />
+          <ContactField k='firstName' label={office ? 'First name of the person requesting' : 'First name'} width='sm:col-span-3' autoComplete='given-name' contact={contact} err={err} set={setField} />
+          <ContactField k='lastName' label='Last name' width='sm:col-span-3' autoComplete='family-name' contact={contact} err={err} set={setField} />
           <ContactField k='phone' label='Phone' optional={office} width='sm:col-span-3' type='tel' autoComplete='tel' contact={contact} err={err} set={setField} />
           <ContactField k='email' label='Email' optional={office} width='sm:col-span-3' type='email' autoComplete='email' contact={contact} err={err} set={setField} />
           <ContactField k='address' label='Street address' optional={office} width='sm:col-span-6' autoComplete='street-address' contact={contact} err={err} set={setField} />

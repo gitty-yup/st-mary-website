@@ -40,6 +40,10 @@ export interface RemembranceInput {
 
 export interface RequiemInput {
   serviceDate: string;
+  /** The person requesting, as the Master Mailing List stores it. */
+  firstName: string;
+  lastName: string;
+  /** "First Last", for emails and the office list. */
   name: string;
   address: string;
   city: string;
@@ -192,7 +196,7 @@ export function nextServiceDays(count: number, today: string = parishToday()): s
   return out;
 }
 
-const LIMITS = { name: 120, address: 200, city: 80, state: 40, zip: 10, phone: 40, email: 200, others: 1000, relationship: 80, details: 120, arrangements: 1000 };
+const LIMITS = { name: 120, firstName: 60, lastName: 60, address: 200, city: 80, state: 40, zip: 10, phone: 40, email: 200, others: 1000, relationship: 80, details: 120, arrangements: 1000 };
 const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -209,9 +213,19 @@ export function cleanRequiem(
 ): { data: RequiemInput; errors: Record<string, string> } {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const rows = Array.isArray(r.names) ? r.names.slice(0, MAX_NAMES + 5) : [];
+  let firstName = clean(r.firstName, LIMITS.firstName);
+  let lastName = clean(r.lastName, LIMITS.lastName);
+  // A page loaded before first/last names were separate sends one "name": split at the last space.
+  if (!firstName && !lastName && typeof r.name === 'string') {
+    const full = clean(r.name, LIMITS.firstName + LIMITS.lastName);
+    const cut = full.lastIndexOf(' ');
+    [firstName, lastName] = cut > 0 ? [full.slice(0, cut), full.slice(cut + 1)] : [full, ''];
+  }
   const data: RequiemInput = {
     serviceDate: clean(r.serviceDate, 10),
-    name: clean(r.name, LIMITS.name),
+    firstName,
+    lastName,
+    name: [firstName, lastName].filter(Boolean).join(' '),
     address: clean(r.address, LIMITS.address),
     city: clean(r.city, LIMITS.city),
     state: clean(r.state, LIMITS.state),
@@ -244,7 +258,8 @@ export function cleanRequiem(
   const errors: Record<string, string> = {};
   const dateProblem = serviceDateProblem(data.serviceDate, today, rules);
   if (dateProblem) errors.serviceDate = dateProblem;
-  if (!data.name) errors.name = rules.office ? 'Enter the name of the person requesting.' : 'Enter your name.';
+  if (!data.firstName) errors.firstName = 'Enter the first name.';
+  if (!data.lastName) errors.lastName = 'Enter the last name.';
   const badPhone = data.phone.replace(/\D/g, '').length < 10;
   const badZip = !/^\d{5}(-\d{4})?$/.test(data.zip);
   if (rules.office) {

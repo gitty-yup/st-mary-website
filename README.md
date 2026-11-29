@@ -75,8 +75,9 @@ Values are secrets: keep them in Vercel only, never in this repository.
 | `NEXT_PUBLIC_SITE_URL` | The address GitHub returns to after `/admin` sign-in |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | GitHub sign-in for the `/admin` blog editor |
 | `GITHUB_PAT` | Lets the Mailchimp import commit blog posts to this repository |
-| `MAILCHIMP_API_KEY`, `MAILCHIMP_WEBHOOK_SECRET` | Mailchimp import |
-| `GEOCODIO_API_KEY` | Address check |
+| `MAILCHIMP_API_KEY`, `MAILCHIMP_WEBHOOK_SECRET` | Mailchimp import; the key also adds Hokihankist requesters who want the newsletter |
+| `MAILCHIMP_AUDIENCE_ID` | Optional: only needed if the Mailchimp account has more than one audience |
+| `GEOCODIO_API_KEY` | Address check (update-my-info and Hokihankist requesters added to the mailing list) |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Cloudflare R2 storage for original photos: an account API token with Object Read & Write on that one bucket. Without them, "Download original" says originals aren't set up. (`R2_ENDPOINT` replaces the Cloudflare address, for testing only.) |
 
 ## Common tasks
@@ -328,7 +329,22 @@ buttons open the form at `/requiem/request`.
   `requiem`).
 - Tests can pretend it's another time with an `x-requiem-now` header, honoured only when
   `REQUIEM_FAKE_NOW_ALLOWED=1` and not on Vercel.
-- The newsletter checkbox is only recorded; nothing is sent to Mailchimp yet.
+- **Mailing list** (`src/lib/requiem/mailingList.ts`, live site only): after each request
+  (website or paper) the requester is looked up on the Master Mailing List's People tab
+  (`GOOGLE_SHEET_ID` / `GOOGLE_SHEET_TAB`, the Sheet update-my-info uses) by email, or by
+  phone when there's no email. No match → one row is appended: names, email, 10-digit phone,
+  address checked by Geocodio (ZIP+4, Address_Key; "(address not verified)" in Notes when it
+  can't be), Country US, Email_OK (newsletter ticked → Yes, else No), Physical_Mail_OK,
+  Status Active, Dues_Status blank, Last_Verified today, Notes "Added from a Hokihankist
+  request …". Nothing is written right of Notes, and an existing row is never changed.
+  If they ticked the newsletter box, they're added to Mailchimp as subscribed with the tag
+  Hokihankist, using `MAILCHIMP_API_KEY` and the account's only audience
+  (`MAILCHIMP_AUDIENCE_ID` if there are several); anyone Mailchimp already knows, including
+  people who unsubscribed, is left alone. Results are kept on the request (migration 016) and
+  shown in the office list; failures are retried by the daily photo job (up to 5 tries, 30
+  days). Previews record "off" and never touch the Sheet or Mailchimp. Tests use stand-ins
+  (`GOOGLE_SHEETS_ROOT_URL`, `MAILCHIMP_BASE_URL`, `GEOCODIO_BASE_URL`, `MAILING_LIST_TEST=1`;
+  ignored on Vercel).
 
 ## Restoring from the backup
 

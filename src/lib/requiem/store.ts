@@ -23,6 +23,13 @@ export interface RequiemRequest {
   source: 'online' | 'paper';
   /** Made on the day of the service. */
   sameDay: boolean;
+  firstName: string;
+  lastName: string;
+  /** The Master Mailing List: '' | 'added' | 'exists' | 'failed' | 'off' (see migration 016). */
+  mailingList: string;
+  mailingListRow: number | null;
+  /** Mailchimp: '' | 'added' | 'exists' | 'not asked' | 'failed' | 'off'. */
+  mailchimp: string;
 }
 
 function toRequest(r: any): RequiemRequest {
@@ -31,6 +38,11 @@ function toRequest(r: any): RequiemRequest {
     createdAt: new Date(r.created_at).toISOString(),
     serviceDate: r.service_date,
     name: r.name,
+    firstName: r.first_name,
+    lastName: r.last_name,
+    mailingList: r.mailing_list,
+    mailingListRow: r.mailing_list_row,
+    mailchimp: r.mailchimp,
     address: r.address,
     city: r.city,
     state: r.state,
@@ -51,7 +63,7 @@ function toRequest(r: any): RequiemRequest {
 }
 
 const COLUMNS =
-  'id, created_at, service_date::text as service_date, name, address, city, state, zip, phone, email, others, names, newsletter, hokijash, fellowship, arrangements, offering, source, same_day';
+  'id, created_at, service_date::text as service_date, name, first_name, last_name, address, city, state, zip, phone, email, others, names, newsletter, hokijash, fellowship, arrangements, offering, source, same_day, mailing_list, mailing_list_row, mailchimp';
 
 export async function createRequiemRequest(
   d: RequiemInput,
@@ -59,13 +71,37 @@ export async function createRequiemRequest(
   how: { source: 'online' | 'paper'; sameDay: boolean } = { source: 'online', sameDay: false },
 ): Promise<RequiemRequest> {
   const rows = await query(
-    `insert into requiem_requests (service_date, name, address, city, state, zip, phone, email, others, names, newsletter,
+    `insert into requiem_requests (service_date, name, first_name, last_name, address, city, state, zip, phone, email, others, names, newsletter,
                                    hokijash, fellowship, arrangements, offering, client_ip_hash, source, same_day)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) returning ${COLUMNS}`,
-    [d.serviceDate, d.name, d.address, d.city, d.state, d.zip, d.phone, d.email, d.others, JSON.stringify(d.names), d.newsletter,
-      d.hokijash, d.fellowship, d.arrangements, d.offering, ipHash, how.source, how.sameDay],
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) returning ${COLUMNS}`,
+    [d.serviceDate, d.name, d.firstName, d.lastName, d.address, d.city, d.state, d.zip, d.phone, d.email, d.others, JSON.stringify(d.names),
+      d.newsletter, d.hokijash, d.fellowship, d.arrangements, d.offering, ipHash, how.source, how.sameDay],
   );
   return toRequest(rows[0]);
+}
+
+/** Records how adding the requester to the mailing list and Mailchimp went (one more try counted). */
+export async function setMailingResult(
+  id: string,
+  r: { mailingList: string; mailingListRow: number | null; mailchimp: string; error: string },
+): Promise<void> {
+  await query(
+    `update requiem_requests set mailing_list = $2, mailing_list_row = $3, mailchimp = $4, mailing_error = $5,
+            mailing_tries = mailing_tries + 1 where id = $1`,
+    [id, r.mailingList, r.mailingListRow, r.mailchimp, r.error.slice(0, 500)],
+  );
+}
+
+/** Requests from the last 30 days whose mailing-list or Mailchimp step hasn't succeeded (at most 5 tries). */
+export async function requestsNeedingMailing(): Promise<RequiemRequest[]> {
+  return (
+    await query(
+      `select ${COLUMNS} from requiem_requests
+        where (mailing_list in ('', 'failed') or mailchimp in ('', 'failed'))
+          and mailing_tries < 5 and created_at > now() - interval '30 days'
+        order by created_at`,
+    )
+  ).map(toRequest);
 }
 
 /** Records that a day's names sheet was opened for printing (the latest time is kept). */

@@ -12,9 +12,39 @@ function getAuth() {
 }
 
 async function getSheetsClient() {
+  // Tests point this at a local stand-in (GOOGLE_SHEETS_ROOT_URL); never on Vercel.
+  const standIn = process.env.GOOGLE_SHEETS_ROOT_URL && !process.env.VERCEL ? process.env.GOOGLE_SHEETS_ROOT_URL : '';
+  if (standIn) return google.sheets({ version: 'v4', rootUrl: standIn });
   const auth = getAuth();
   const client = await auth.getClient();
   return google.sheets({ version: 'v4', auth: client as any });
+}
+
+/** The whole People tab: its header row and every row after it (as text). */
+export async function readPeople(): Promise<{ headers: string[]; rows: string[][] }> {
+  const all = await getAllRows();
+  return { headers: (all[0] ?? []).map((h) => String(h).trim()), rows: all.slice(1) };
+}
+
+/**
+ * Adds one person at the bottom of the People tab. `values` is keyed by column heading; columns
+ * it doesn't name are left empty. Returns the new row's number.
+ */
+export async function appendPerson(headers: string[], values: Record<string, string>): Promise<number | null> {
+  const sheets = await getSheetsClient();
+  const row = headers.map((h) => values[h] ?? '');
+  // Stop at the last filled column, so columns further right (organizations, flags) are never written.
+  while (row.length && row[row.length - 1] === '') row.pop();
+  const res = await sheets.spreadsheets.values.append({
+    spreadsheetId: SHEET_ID,
+    range: `${SHEET_TAB}!A1`,
+    valueInputOption: 'RAW',
+    insertDataOption: 'INSERT_ROWS',
+    requestBody: { values: [row] },
+  });
+  // e.g. "People!A1454:AJ1454"
+  const m = /![A-Z]+(\d+)/.exec(res.data.updates?.updatedRange ?? '');
+  return m ? Number(m[1]) : null;
 }
 
 async function getAllRows(): Promise<string[][]> {

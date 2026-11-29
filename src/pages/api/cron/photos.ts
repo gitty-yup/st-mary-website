@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { sendReviewDigest } from '@/lib/office/email';
 import { dailyPhotoJob } from '@/lib/gallery/sharing';
+import { retryMailingList } from '@/lib/requiem/mailingList';
 
 /**
  * Daily photo job, triggered by Vercel Cron (vercel.json): removes the files of shared
@@ -21,7 +22,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         console.error('[photo job] reminder email failed:', err instanceof Error ? err.message : err);
       });
     }
-    return res.status(200).json({ ok: true, removed: result.removed, cleared: result.cleared, waiting: result.waiting, emailed, reviewers: result.reviewers });
+    // Also: Hokihankist requesters whose mailing-list or Mailchimp step failed get another try.
+    const mailing = await retryMailingList().catch((err) => {
+      console.error('[photo job] mailing-list retry failed:', err instanceof Error ? err.message : err);
+      return { tried: 0, done: 0, error: true };
+    });
+    return res.status(200).json({ ok: true, removed: result.removed, cleared: result.cleared, waiting: result.waiting, emailed, reviewers: result.reviewers, mailing });
   } catch (err) {
     console.error('[photo job]', err instanceof Error ? err.message : err);
     return res.status(500).json({ ok: false });

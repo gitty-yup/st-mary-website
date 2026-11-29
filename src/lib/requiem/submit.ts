@@ -1,6 +1,7 @@
 import { recordAudit } from '@/lib/office/audit';
 import { sendRequiemNotice, sendRequiemReceipt } from '@/lib/office/email';
 import { GIVE_ONLINE_URL, remembranceLabel, serviceDateLabel, type RequiemInput } from '@/lib/requiem/rules';
+import { syncMailingList } from '@/lib/requiem/mailingList';
 import { createRequiemRequest, type RequiemRequest } from '@/lib/requiem/store';
 
 /**
@@ -14,9 +15,11 @@ export async function submitRequiem(
   const request = await createRequiemRequest(data, how.ipHash, { source: how.source, sameDay: how.sameDay });
   const when = serviceDateLabel(data.serviceDate);
   const summary = { ...data, source: how.source, sameDay: how.sameDay };
-  const [notice, receipt] = await Promise.allSettled([
+  // The emails and the mailing list at the same time; the mailing-list step never throws.
+  const [notice, receipt, mailing] = await Promise.allSettled([
     sendRequiemNotice(summary, when, remembranceLabel),
     data.email ? sendRequiemReceipt(summary, when, GIVE_ONLINE_URL) : Promise.resolve(null),
+    syncMailingList(request),
   ]);
   if (notice.status === 'rejected') console.error('[requiem] notice email failed:', notice.reason instanceof Error ? notice.reason.message : notice.reason);
   if (receipt.status === 'rejected') console.error('[requiem] receipt email failed:', receipt.reason instanceof Error ? receipt.reason.message : receipt.reason);
@@ -32,6 +35,7 @@ export async function submitRequiem(
     offering: data.offering,
     notice: notice.status === 'fulfilled' ? { sent: true, to: notice.value } : { sent: false },
     receipt: { sent: receiptSent },
+    mailing: mailing.status === 'fulfilled' ? mailing.value : { mailingList: 'failed', mailchimp: 'failed' },
   });
   return { request, receipt: receiptSent };
 }
